@@ -12,6 +12,7 @@ let stagedSides=new Map();
 let libraryTab="foods";
 let libraryQuery="";
 let backupToImport=null, backupStamp=0;
+const offlineMode=!localDatabase.enabled||localDatabase.offline;
 const glyphs={
   brand:"M3 5v5a3 3 0 0 0 6 0V5M6 5v16M19 4c-3 2-5 5-5 9h5m0-9v17",
   home:"m3 10 9-7 9 7v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19Z M9 20v-5h6v5",
@@ -95,10 +96,10 @@ function nav(mobile=false){
   return '<nav class="'+(mobile?"mobile-nav":"nav")+'" aria-label="主导航">'+navItems.map(([k,label,sym])=>'<button type="button" class="'+((view===k||view==="menu"&&k==="venues")?"active":"")+'" '+attrs("nav",k)+'>'+icon(sym)+esc(label)+'</button>').join("")+(mobile?"":'<button class="'+(view==="settings"?"active":"")+'" '+attrs("nav","settings")+'>'+icon("gear")+'设置</button>')+'</nav>';
 }
 function syncBanner(){
-  return localDatabase.blocked()?'<div class="soft-box sync-banner"><span>同步已暂停：另一台设备更新了数据库，本机还有未写入的修改。</span>'+btn("选择保留哪一份","conflict",undefined,"btn soft")+'</div>':"";
+  return !offlineMode&&localDatabase.blocked()?'<div class="soft-box sync-banner"><span>同步已暂停：另一台设备更新了数据库，本机还有未写入的修改。</span>'+btn("选择保留哪一份","conflict",undefined,"btn soft")+'</div>':"";
 }
 function header(){
-  return '<header class="top"><div><h1>'+(view==="home"?'<button class="date-title" '+attrs("nav","trends")+'>'+labelDate(day)+'</button>':view==="menu"?esc(byVenue(activeVenue)?.name||"配餐"):pageNames[view])+'</h1><p class="subtitle">'+(view==="home"?weekday(day)+" · "+GOALS[profile(state,day).goal]+" · 基准 "+profile(state,day).weight+" kg":view==="menu"?"选菜后预览这餐对今日进度的影响":view==="trends"?labelDate(day)+" · "+weekday(day):"")+'</p></div><div class="top-actions">'+(view==="menu"?btn("换场所","nav","venues","btn ghost"):"")+iconBtn(localDatabase.enabled?"立即同步":"设备同步","sync","syncNow")+iconBtn("打开月历","calendar","calendar")+iconBtn("设置","gear","nav","settings")+'</div></header>';
+  return '<header class="top"><div><h1>'+(view==="home"?'<button class="date-title" '+attrs("nav","trends")+'>'+labelDate(day)+'</button>':view==="menu"?esc(byVenue(activeVenue)?.name||"配餐"):pageNames[view])+'</h1><p class="subtitle">'+(view==="home"?weekday(day)+" · "+GOALS[profile(state,day).goal]+" · 基准 "+profile(state,day).weight+" kg":view==="menu"?"选菜后预览这餐对今日进度的影响":view==="trends"?labelDate(day)+" · "+weekday(day):"")+'</p></div><div class="top-actions">'+(view==="menu"?btn("换场所","nav","venues","btn ghost"):"")+(offlineMode?"":iconBtn(localDatabase.enabled?"立即同步":"设备同步","sync","syncNow"))+iconBtn("打开月历","calendar","calendar")+iconBtn("设置","gear","nav","settings")+'</div></header>';
 }
 function appearance(){
   const saved=state.appearance;
@@ -393,8 +394,8 @@ function settings(){
   {targets:targetSettings,venues:venueSettings,cats:categorySettings,appearance:appearanceSettings,data:dataSettings}[settingsTab]()+'</div>';
 }
 function dataSettings(){
-  if(!localDatabase.enabled){
-    return '<section class="card"><div class="panel-head"><div><h2>本机数据</h2><p class="section-note">'+esc(localDatabase.status())+'</p></div><div class="head-actions">'+btn("设备同步","syncNow",undefined,"btn primary")+btn("导出备份","exportBackup",undefined,"btn soft")+btn("导出记录 CSV","exportEntries",undefined,"btn soft")+btn("导出食品 CSV","exportFoods",undefined,"btn soft")+'</div></div><form data-form="importBackup">'+field("backup","选择备份或同步文件","file","",'required accept="application/json,.json"')+formAction("查看文件")+'</form><p class="section-note">数据只保存在这台设备的浏览器里，关掉网页或 Mac 关机都不影响。换设备时点「设备同步」导出文件，在另一台设备导入并合并；食物、饮食记录、体重和目标设置都会合并。不要清除 Safari 网站数据，建议定期导出备份。</p></section>';
+  if(offlineMode){
+    return '<section class="card"><div class="panel-head"><div><h2>数据导入导出</h2><p class="section-note">'+esc(localDatabase.status())+'</p></div><div class="head-actions">'+btn("导出数据文件","exportBackup",undefined,"btn primary")+btn("导出记录 CSV","exportEntries",undefined,"btn soft")+btn("导出食品 CSV","exportFoods",undefined,"btn soft")+'</div></div><form data-form="importBackup">'+field("backup","选择数据文件","file","",'required accept="application/json,.json"')+formAction("查看文件")+'</form><p class="section-note">数据只保存在这台设备，不会自动同步，也不会弹出同步提示。换设备时先导出数据文件，传到另一台设备后在这里导入，并选择「合并导入」。建议定期导出备份。</p></section>';
   }
   return '<section class="card"><div class="panel-head"><div><h2>数据备份</h2><p class="section-note">'+esc(localDatabase.status())+'</p></div><div class="head-actions">'+btn("立即同步","syncNow",undefined,"btn soft")+btn("导出记录 CSV","exportEntries",undefined,"btn soft")+btn("导出食品 CSV","exportFoods",undefined,"btn soft")+btn("导出备份","exportBackup",undefined,"btn primary")+'</div></div><form data-form="importBackup">'+field("backup","选择备份文件","file","",'required accept="application/json,.json"')+formAction("查看备份")+'</form><p class="section-note">导入时可选择合并或替换。修改会自动同步；点「立即同步」可手动推拉一次。两台设备同时修改会询问保留哪一份。</p></section>';
 }
@@ -1025,7 +1026,7 @@ document.addEventListener("wheel",event=>{
 },{passive:false});
 let pulling=false;
 async function pullFresh(){
-  if(pulling||modal.open||document.hidden)return;
+  if(offlineMode||pulling||modal.open||document.hidden)return;
   const active=document.activeElement;
   if(active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))return;
   pulling=true;
@@ -1035,14 +1036,16 @@ async function pullFresh(){
   }finally{pulling=false;}
 }
 if(localDatabase.enabled){
-  localDatabase.open(message=>toast(message),()=>{render();conflictDialog();}).then(saved=>{
+  localDatabase.open(offlineMode?()=>{}:message=>toast(message),()=>{if(!offlineMode){render();conflictDialog();}}).then(saved=>{
     if(saved){state=migrateState(saved);writeState(state);}
     render();
-    if(localDatabase.conflict())conflictDialog();
+    if(!offlineMode&&localDatabase.conflict())conflictDialog();
   });
-  window.addEventListener("focus",pullFresh);
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden)pullFresh();});
-  setInterval(pullFresh,30000);
+  if(!offlineMode){
+    window.addEventListener("focus",pullFresh);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)pullFresh();});
+    setInterval(pullFresh,30000);
+  }
 }else{
   if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
   render();

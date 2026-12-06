@@ -20,11 +20,12 @@ function validBackup(state) {
 
 const localDatabase=(()=>{
   const enabled=document.documentElement.dataset.localBackend==="sqlite";
+  const offline=document.querySelector('meta[name="diet-record-mode"]')?.content==="offline";
   const outboxKey=KEY+"-local-outbox";
   const revisionKey=KEY+"-local-revision";
   let revision=null, pending=null, running=false, blocked=false, online=false, conflictPending=false;
   let onStatus=()=>{}, onConflict=()=>{}, retryTimer=null;
-  let status=enabled?"正在连接 Mac 数据库":"当前浏览器保存";
+  let status=enabled?(offline?"正在连接本机数据库":"正在连接 Mac 数据库"):"当前浏览器保存";
   const message=(text,announce=false)=>{status=text;if(announce)onStatus(text);};
   function remember(){
     try {
@@ -52,11 +53,11 @@ const localDatabase=(()=>{
     return body;
   }
   async function reconnect(){
-    if(!enabled||running||blocked||!pending||revision!==null)return;
+    if(!enabled||running||!pending||revision!==null||blocked)return;
     try{
       const remote=await fetchState();
       online=true;revision=remote.revision;rememberRevision();
-      if(remote.state===null){await flush();return;}
+      if(remote.state===null||offline){await flush();return;}
       blocked=true;
       message("数据库已恢复连接，但其中已有数据。请选择保留哪一份。",true);
       onConflict();
@@ -70,13 +71,29 @@ const localDatabase=(()=>{
     },20000);
   }
   async function flush(){
-    if(!enabled||running||blocked||revision===null||!pending)return;
+    if(!enabled||running||revision===null||!pending||blocked)return;
     running=true;
+    let retries=0;
     try{
       while(pending){
         const outgoing=pending;
         const res=await fetch("/api/state",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision,state:outgoing})});
         if(res.status===409){
+          if(offline&&retries<3){
+            retries+=1;
+            const remote=await fetchState();
+            revision=remote.revision;rememberRevision();online=true;
+            if(remote.state){
+              pending=mergeStates(remote.state,pending).state;
+              remember();
+            }
+            continue;
+          }
+          if(offline){
+            message("本机数据库正忙，修改会在稍后自动保存",true);
+            scheduleRetry();
+            return;
+          }
           blocked=true;
           message("数据库有另一台设备的更新。这台设备的修改还没有写入。",true);
           onConflict();
@@ -89,9 +106,9 @@ const localDatabase=(()=>{
         remember();
       }
       clearTimeout(retryTimer);
-      message("已保存到 Mac 数据库");
+      message(offline?"已保存到本机":"已保存到 Mac 数据库");
     }catch{
-      online=false;remember();message("数据库暂未连接。本机浏览器已保留待写入的记录。",true);scheduleRetry();
+      online=false;remember();message(offline?"本机数据库暂未连接，修改暂存在浏览器":"数据库暂未连接。本机浏览器已保留待写入的记录。",true);scheduleRetry();
     }finally{running=false;}
   }
   window.addEventListener("online",()=>{
@@ -100,6 +117,7 @@ const localDatabase=(()=>{
   });
   return {
     enabled,
+    offline,
     status:()=>status,
     blocked:()=>blocked,
     conflict:()=>{const value=conflictPending;conflictPending=false;return value;},
@@ -113,18 +131,18 @@ const localDatabase=(()=>{
         online=true;revision=remote.revision;rememberRevision();
         if(queued){
           pending=queued.state;
-          if(queued.base!==null&&queued.base!==revision){
+          if(!offline&&queued.base!==null&&queued.base!==revision){
             revision=queued.base;blocked=true;conflictPending=true;
             message("数据库有另一台设备的更新。本机暂存的记录还没有写入。",true);
           }else{message("正在补写记录");await flush();}
           return queued.state;
         }
-        message(remote.state===null?"Mac 数据库已连接":"已从 Mac 数据库读取");
+        message(remote.state===null?(offline?"本机数据库已连接":"Mac 数据库已连接"):(offline?"已从本机数据库读取":"已从 Mac 数据库读取"));
         return remote.state;
       } catch {
         if(queued){revision=Number.isInteger(queued.base)?queued.base:storedRevision();pending=queued.state;scheduleRetry();}
         else revision=storedRevision();
-        message("数据库暂未连接，当前使用浏览器记录。",true);
+        message(offline?"本机数据库暂未连接，修改暂存在浏览器": "数据库暂未连接，当前使用浏览器记录。",true);
         return queued?.state||null;
       }
     },
@@ -134,7 +152,7 @@ const localDatabase=(()=>{
       if(revision!==null)void flush();else void reconnect();
     },
     async refresh(){
-      if(!enabled||running||pending||!online)return null;
+      if(!enabled||offline||running||pending||!online)return null;
       try{
         const remote=await fetchState();
         if(running||pending||remote.revision===revision)return null;
@@ -144,7 +162,7 @@ const localDatabase=(()=>{
       }catch{return null;}
     },
     async syncNow(){
-      if(!enabled)return {mode:"local"};
+      if(!enabled||offline)return {mode:"local"};
       if(blocked)return {conflict:true};
       if(running)return {busy:true};
       try{
