@@ -1047,6 +1047,6 @@ if(localDatabase.enabled){
   if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
   render();
 }
-if("serviceWorker" in navigator&&window.isSecureContext){
+if(!localDatabase.enabled&&"serviceWorker" in navigator&&window.isSecureContext){
   navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 }

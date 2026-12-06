@@ -282,7 +282,7 @@ function migrateState(state){
 function markUpdated(...objects) {
   const time=Date.now();
   for(const object of objects) if(object&&typeof object==="object") object.updatedAt=time;
-  return time;
+  return objects[0];
 }
 function mergeStates(base, extra, extraStamp=0) {
   const merged=clone(base), added={foods:0,entries:0,venues:0,categories:0,templates:0,days:0,weights:0,updated:0,settings:false};
