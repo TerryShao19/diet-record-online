@@ -15,7 +15,7 @@ const NAMES = Object.keys(METRICS).slice(0, 4);
 const PALETTE = {kcal:"#7998e5",c:"#a9d394",p:"#efaec2",f:"#f4d982",cost:"#873e35",weight:"#8776a8"};
 const GOALS = {gain:"增肌",loss:"减脂",maintain:"平衡"};
 const ALL_WEEK = [0,1,2,3,4,5,6];
-const CATS = [{id:"carb",name:"碳水为主"},{id:"protein",name:"蛋白为主"},{id:"fat",name:"高脂肪"},{id:"veg",name:"蔬果"},{id:"drink",name:"饮品"},{id:"supp",name:"补剂"}];
+const CATS = [{id:"carb",name:"碳水为主"},{id:"protein",name:"蛋白为主"},{id:"fat",name:"高脂肪"},{id:"veg",name:"蔬果"},{id:"drink",name:"饮品"},{id:"side",name:"配菜"},{id:"supp",name:"补剂"}];
 const KJ_PER_KCAL = 4.184;
 const round = (value, decimals = 0) => Math.round((value + Number.EPSILON) * 10 ** decimals) / 10 ** decimals;
 const has = value => value !== null && value !== "" && Number.isFinite(Number(value));
@@ -161,7 +161,7 @@ function mealCandidates(state, day, venueId, type, meals) {
   const remP=remaining(used.p,target.p)/mealsLeft;
   const remF=remaining(used.f,target.f)/mealsLeft;
   const remC=Math.min(remaining(used.c,target.c)/mealsLeft, Math.max(0,(room-4*remP-9*remF)/4));
-  const available=state.foods.filter(f=>f.venues.includes(venueId)&&f.category!=="supp"&&has(withEnergy(f.n).kcal));
+  const available=state.foods.filter(f=>f.venues.includes(venueId)&&f.category!=="supp"&&f.category!=="side"&&has(withEnergy(f.n).kcal));
   const recent=new Map(),history=new Map(),recentStart=shiftDay(day,-3);
   for(const entry of state.entries.filter(e=>!e.draft&&e.day<=day))for(const item of entry.items){
     history.set(item.food,(history.get(item.food)||0)+1);
@@ -240,11 +240,11 @@ function seed(history=true) {
   const foods=[
     f("rice","蒸米饭","carb",1.5,150,174,38,4,0.4,halls,"rice"),
     f("chicken","鸡腿饭套餐","protein",13,315,454,53,32,12,[...halls,"delivery","out"],"chicken","份",{sides:[{id:"veg",included:false},{id:"egg",included:false}]}),
-    f("veg","毛豆青菜","veg",3,120,112,10,7,5,[...halls,"delivery"],"veg"),
+    f("veg","毛豆青菜","side",3,120,112,10,7,5,[...halls,"delivery"],"veg"),
     f("milk","纯牛奶","drink",4,null,125,10,7,6,["dorm","out","delivery"],"toast","盒"),
     f("toast","全麦面包","carb",1.5,38,94,16,3,2,["dorm","out"],"toast","片"),
     f("beef","红烧牛肉饭","protein",19,365,548,65,32,18,[...halls,"delivery","out"],"beef"),
-    f("egg","番茄炒蛋","fat",5,125,161,7,9,11,[...halls,"delivery","out"],"egg"),
+    f("egg","番茄炒蛋","side",5,125,161,7,9,11,[...halls,"delivery","out"],"egg"),
     f("yogurt","原味酸奶","protein",5,180,120,12,14,2,["dorm","x1","jy","delivery","out"],"yogurt","杯"),
     f("banana","香蕉","carb",2,105,94,23,1,0.3,["dorm","x1","jy","out"],"yogurt","根"),
     f("nuts","每日坚果","fat",3,25,150,5,4,13,["dorm","out"],null,"袋"),
@@ -277,6 +277,20 @@ function migrateState(state){
   const beverage=index<0?{id:"drink",name:"饮品"}:state.categories.splice(index,1)[0];
   const supplements=state.categories.findIndex(category=>category.id==="supp");
   state.categories.splice(supplements<0?state.categories.length:supplements,0,beverage);
+  if(!state.categories.some(category=>category.id==="side")){
+    const named=state.categories.find(category=>category.name==="配菜");
+    if(named){
+      const oldId=named.id;
+      named.id="side";
+      for(const food of state.foods) if(food.category===oldId) food.category="side";
+    }else{
+      const supp=state.categories.findIndex(category=>category.id==="supp");
+      state.categories.splice(supp<0?state.categories.length:supp,0,{id:"side",name:"配菜"});
+    }
+  }
+  const sideIds=new Set();
+  for(const food of state.foods) for(const rule of food.sides||[]) sideIds.add(rule.id);
+  for(const food of state.foods) if(sideIds.has(food.id)) food.category="side";
   return state;
 }
 function markUpdated(...objects) {

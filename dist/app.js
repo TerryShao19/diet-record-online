@@ -80,15 +80,16 @@ function picture(food,klass="food-image"){
   const src=imgURI(food);
   return src?'<img class="'+klass+'" src="'+esc(src)+'" alt="" loading="lazy">':'<div class="'+klass+' placeholder">'+icon(food.category==="supp"?"plus":"bowl")+'</div>';
 }
+const SHORT_METRIC={c:"碳",p:"蛋",f:"脂"};
 function kpi(key,used,aim,missingCount,proposed=null){
-  const [label,unit]=METRICS[key], max=key==="kcal"?aim.high:aim[key];
+  const [label,unit]=METRICS[key], shown=SHORT_METRIC[key]||label, max=key==="kcal"?aim.high:aim[key];
   const low=key==="kcal"?aim.low:max, here=proposed??used, center=aim[key];
   const ratio=v=>Math.min(100,Math.max(0,max>0?100*v/max:0));
   const width=v=>missingCount?"calc("+v+"% - "+round(v*.08,3)+"px)":v+"%";
   const solid=ratio(used), draft=proposed===null?0:Math.max(0,ratio(proposed)-solid);
   const doneText=here>max+.5?"超出 "+nfmt(here-max)+" "+unit:here>=low-.5?(low<max?"范围内":"已达目标"):"余 "+nfmt((low<max?low:max)-here)+" "+unit;
   const goalText=low!==max?nfmt(low)+"–"+nfmt(max):nfmt(center);
-  return '<div class="progress-card '+(key==="kcal"?"energy":"")+'" style="--tone:'+PALETTE[key]+'"><div class="progress-head"><span><i class="dot"></i>'+label+'</span><strong class="num">'+nfmt(here)+'<small> / '+goalText+' '+unit+'</small></strong></div><div class="bar" aria-label="'+esc(label+" "+nfmt(here)+" "+unit+"，"+doneText)+'"><span class="fill" style="width:'+width(solid)+'"></span>'+(draft?'<span class="projection" style="width:'+width(draft)+'"></span>':"")+(missingCount?'<span class="unknown" title="'+missingCount+' 项待补"></span>':"")+'</div><div class="progress-meta"><span>'+doneText+'</span>'+(missingCount?'<span>有待补项</span>':"")+'</div></div>';
+  return '<div class="progress-card '+(key==="kcal"?"energy":"")+'" style="--tone:'+PALETTE[key]+'"><div class="progress-head"><span><i class="dot"></i>'+shown+'</span><strong class="num">'+nfmt(here)+'<small> / '+goalText+' '+unit+'</small></strong></div><div class="bar" aria-label="'+esc(label+" "+nfmt(here)+" "+unit+"，"+doneText)+'"><span class="fill" style="width:'+width(solid)+'"></span>'+(draft?'<span class="projection" style="width:'+width(draft)+'"></span>':"")+(missingCount?'<span class="unknown" title="'+missingCount+' 项待补"></span>':"")+'</div><div class="progress-meta"><span>'+doneText+'</span>'+(missingCount?'<span>有待补项</span>':"")+'</div></div>';
 }
 const pageNames={home:"今日记录",venues:"去哪吃",menu:"配餐",foods:"食物库",trends:"日历与趋势",settings:"设置"};
 const navItems=[["home","今天","home"],["venues","吃一顿","map"],["foods","食物库","foods"],["trends","趋势","trend"]];
@@ -176,19 +177,19 @@ function venues(){
     return '<button class="venue '+(v.id===drawn?"suggested":"")+'" '+attrs("venue",v.id)+' '+(open?"":"disabled")+'>'+icon(v.id==="dorm"?"home":"map")+'<strong>'+esc(v.name)+'</strong><span class="small">'+(open?(v.allDay?"全天可选":"营业中"):"休息中"+(nextOpen(v,clock.date,clock.time)?" · "+nextOpen(v,clock.date,clock.time):""))+'</span></button>';
   }).join("")+'</div></section>';
 }
-function categories(includeSupp=true){
-  return '<div class="chips">'+[["all","全部"],...state.categories.filter(c=>includeSupp||c.id!=="supp").map(c=>[c.id,c.name])].map(([k,n])=>'<button type="button" class="tab '+(filter===k?"on":"")+'" '+attrs("filter",k)+'>'+esc(n)+'</button>').join("")+'</div>';
+function categories(includeSupp=true,includeSides=true){
+  return '<div class="chips">'+[["all","全部"],...state.categories.filter(c=>(includeSupp||c.id!=="supp")&&(includeSides||c.id!=="side")).map(c=>[c.id,c.name])].map(([k,n])=>'<button type="button" class="tab '+(filter===k?"on":"")+'" '+attrs("filter",k)+'>'+esc(n)+'</button>').join("")+'</div>';
 }
 function menu(){
   const venue=byVenue(activeVenue);if(!venue)return venues();
-  const foodList=state.foods.filter(f=>f.venues.includes(venue.id)&&(filter==="all"||f.category===filter));
+  const foodList=state.foods.filter(f=>f.category!=="side"&&f.venues.includes(venue.id)&&(filter==="all"||f.category===filter));
   const picked=eligibleMeal(state,cart,dinnerType), d=daily(state,day), aim=targets(state,day);
   const metrics=(aim.mode==="macro"?NAMES:["kcal"]).map(k=>kpi(k,d.n[k],aim,d.pending[k]+picked.pending[k],d.n[k]+picked.n[k])).join("");
   const typeExtra=state.days[day]?.training?["训前餐","训后餐"]:[];
   const preview=picked.items.length;
   return '<div class="menu-layout"><section><div class="panel-head"><div class="head-actions">'+segment(["正餐",...typeExtra].map(x=>[x,x]),dinnerType,"mealType",true)+'</div>'+btn("听你的","suggest",undefined,"btn primary","shuffle")+'</div>'+
   '<div class="panel-head compact"><h2>菜单</h2><label class="small">今天还吃 <select data-change="mealsLeft" aria-label="剩余餐次">'+[1,2,3,4,5].map(x=>'<option '+(x===mealsLeft?"selected":"")+' value="'+x+'">'+x+' 餐</option>').join("")+'</select></label></div>'+
-  categories(true)+'<div class="food-grid">'+(foodList.length?foodList.map(food=>foodCard(food,true)).join(""):'<p class="empty">这个类别暂无食品。</p>')+'</div></section>'+
+  categories(true,false)+'<div class="food-grid">'+(foodList.length?foodList.map(food=>foodCard(food,true)).join(""):'<p class="empty">这个类别暂无食品。</p>')+'</div></section>'+
   '<aside class="card order '+(orderOpen?"expanded":"")+'"><div class="panel-head compact"><div><h2>本餐预览</h2><small>'+esc(venue.name)+(preview?' · '+preview+' 样':'')+'</small></div><button type="button" class="btn ghost preview-toggle" aria-expanded="'+orderOpen+'" aria-controls="order-preview-detail" '+attrs("toggleOrder")+'>'+icon("down","tiny")+(orderOpen?"收起":"展开")+'</button></div><div id="order-preview-detail" '+(orderOpen?"":"hidden")+'><div class="order-detail">'+
   (preview?'<h3 class="order-list-title">已选菜品</h3>'+selectedMealLines(picked.items):'<p class="section-note">点菜品加入本餐。</p>')+
   (!picked.pass&&preview?'<p class="section-note">配餐提示：这餐没有已确认的'+(dinnerType==="训前餐"?"碳水":"蛋白质")+'来源，仍可按实际入账。</p>':"")+'</div><div class="order-metrics">'+metrics+'</div></div>'+
@@ -311,8 +312,9 @@ function quickResults(q){
     const recent=k=>state.entries.slice(-12).reduce((score,e)=>score+Number(e.items.some(i=>i.food===k)),0);
     return recent(b.id)-recent(a.id);
   });
-  const foods=ordered.filter(f=>f.name.toLowerCase().includes(q.toLowerCase()));
-  return foods.length?foods.map(f=>'<div class="quick-row">'+picture(f,"thumb")+'<button class="info" '+attrs("quickQty",f.id)+'><strong>'+esc(f.name)+'</strong><small>每'+esc(f.unit)+' · '+(has(withEnergy(f.n).kcal)?auditValue(withEnergy(f.n).kcal):"营养待补")+'</small></button><button class="btn soft" aria-label="记一'+esc(f.unit+f.name)+'" '+attrs("quickAdd",f.id)+'>'+icon("plus","tiny")+' 1'+esc(f.unit)+'</button></div>').join(""):'<p class="empty">没找到。可以用「随便吃口」先记名称。</p>';
+  const matches=ordered.filter(f=>f.name.toLowerCase().includes(q.toLowerCase()));
+  const foods=matches.filter(f=>f.category!=="side");
+  return foods.length?foods.map(f=>'<div class="quick-row">'+picture(f,"thumb")+'<button class="info" '+attrs("quickQty",f.id)+'><strong>'+esc(f.name)+'</strong><small>每'+esc(f.unit)+' · '+(has(withEnergy(f.n).kcal)?auditValue(withEnergy(f.n).kcal):"营养待补")+'</small></button><button class="btn soft" aria-label="记一'+esc(f.unit+f.name)+'" '+attrs("quickAdd",f.id)+'>'+icon("plus","tiny")+' 1'+esc(f.unit)+'</button></div>').join(""):matches.length?'<p class="empty">配菜不能单独记录，请在点主菜时添加。</p>':'<p class="empty">没找到。可以用「随便吃口」先记名称。</p>';
 }
 function qtyDialog(action,arg){
   const [a,b]=arg.split("|"), isSide=action==="sideQty", isOrder=action==="cartQty"||isSide;
@@ -481,13 +483,14 @@ function sideOption(food,rule){
 function draftSide(d){
   const name=d.get("sideName")?.trim();
   if(!name)return null;
-  return {id:id(),name,unit:d.get("sideUnit")?.trim()||"份",price:readPrice(d.get("sidePrice")),grams:val(d.get("sideGrams")),n:readNutrition(d,"side_"),energyLabel:readEnergyLabel(d,"side_"),category:d.get("sideCategory")||"",source:"",venues:[],sides:[]};
+  return {id:id(),name,unit:d.get("sideUnit")?.trim()||"份",price:readPrice(d.get("sidePrice")),grams:val(d.get("sideGrams")),n:readNutrition(d,"side_"),energyLabel:readEnergyLabel(d,"side_"),category:"side",source:"",venues:[],sides:[]};
 }
 function foodDialog(id){
   stagedSides=new Map();
   const exists=!!byFood(id);
   const f=byFood(id)||{id:"new",name:"",category:state.categories[0]?.id,source:"",price:null,unit:"份",grams:null,n:missing(),micro:"",sides:[],venues:activeVenue?[activeVenue]:[]};
-  const all=state.foods.filter(x=>x.id!==f.id && (!x.sides?.length||f.sides.some(s=>s.id===x.id)));
+  const linked=new Set((f.sides||[]).map(side=>side.id));
+  const all=state.foods.filter(x=>x.id!==f.id&&(x.category==="side"||linked.has(x.id)));
   const cats=[["","未分类"],...state.categories.map(c=>[c.id,c.name])];
   const preferred=state.settings.foodEnergyUnit||"kcal";
   const repair=has(f.n.kcal)&&f.energyLabel?.unit!=="kJ"?'<div class="check-list" data-energy-repair="'+esc(f.n.kcal)+'" hidden>'+check("repairEnergy",1,"同时纠正已有记录中此食品的同一热量误填值")+'</div>':"";
@@ -497,7 +500,7 @@ function foodDialog(id){
   field("unit","单位","text",f.unit,'required maxlength="12"')+field("grams","每份重量（克，可留空）","number",f.grams??"",'min=".01" step="any"')+
   field("image","食品图片","file","","accept=\"image/*\" ",true)+'</div><div class="panel-head compact" style="margin-top:12px"><h3>每份营养</h3>'+btn("套用类别估值","categoryDefaults",undefined,"btn ghost")+'</div>'+portionNutrition(f.n,"",f.energyLabel,preferred)+repair+
   '<div style="margin-top:11px">'+field("micro","其他营养素","text",f.micro,'placeholder="例如：维生素 C 60 mg"')+'</div><h3 style="margin-top:13px">它在哪</h3><div class="check-list">'+state.venues.map(v=>check("venues",v.id,v.name,f.venues.includes(v.id))).join("")+'</div>'+
-  '<details class="setting-detail" '+(f.sides.length?"open":"")+'><summary>配菜</summary><details class="setting-detail" data-new-side><summary>新建配菜</summary><div class="field-grid">'+field("sideName","配菜名称","text","",'maxlength="70"')+select("sideCategory","类别",cats,"veg")+field("sideUnit","单位","text","份",'maxlength="12"')+priceField("sidePrice","每份价格（元）",null)+field("sideGrams","每份重量（克，可留空）","number","",'min=".01" step="any"')+'</div>'+portionNutrition(missing(),"side_",null,preferred)+'<div class="form-actions">'+btn("加入配菜","addSide",undefined,"btn soft","plus")+'</div></details><p class="section-note">也可以勾选已有食品。「已含在底价」的配菜会随主菜一同选中。</p><div data-side-list>'+all.map(food=>sideOption(food,f.sides.find(x=>x.id===food.id))).join("")+'</div></details>'+formAction("保存",exists?btn("删除食品","deleteFood",f.id,"btn danger left"):"")+'</form>');
+  '<details class="setting-detail" '+(f.sides.length?"open":"")+'><summary>配菜</summary><details class="setting-detail" data-new-side><summary>新建配菜</summary><div class="field-grid">'+field("sideName","配菜名称","text","",'maxlength="70"')+field("sideUnit","单位","text","份",'maxlength="12"')+priceField("sidePrice","每份价格（元）",null)+field("sideGrams","每份重量（克，可留空）","number","",'min=".01" step="any"')+'</div>'+portionNutrition(missing(),"side_",null,preferred)+'<p class="section-note">新建后会加入「配菜」类别，不会出现在点餐菜单。</p><div class="form-actions">'+btn("加入配菜","addSide",undefined,"btn soft","plus")+'</div></details><p class="section-note">这里只列出「配菜」类别，配菜不会单独出现在点餐菜单；「已含在底价」的配菜会随主菜一同选中。</p><div data-side-list>'+(all.length?all.map(food=>sideOption(food,f.sides.find(x=>x.id===food.id))).join(""):'<p class="section-note">还没有配菜。可以在上面新建，或到食物库新增食品时把类别设为「配菜」。</p>')+'</div></details>'+formAction("保存",exists?btn("删除食品","deleteFood",f.id,"btn danger left"):"")+'</form>');
 }
 async function imageData(input,maxEdge=560){
   if(!input?.size) return "";
@@ -808,7 +811,9 @@ const actions={
     const side=draftSide(new FormData(form));
     if(!side){toast("请先填写配菜名称");return;}
     stagedSides.set(side.id,side);
-    form.querySelector("[data-side-list]").insertAdjacentHTML("afterbegin",sideOption(side,{included:false}));
+    const list=form.querySelector("[data-side-list]");
+    list.insertAdjacentHTML("afterbegin",sideOption(side,{included:false}));
+    list.querySelector("p.section-note")?.remove();
     for(const input of fields.querySelectorAll("input")) input.value=input.name==="sideUnit"?"份":"";
     refreshPortionEnergy(fields.querySelector("[data-energy-fields]"));
     fields.open=false;
